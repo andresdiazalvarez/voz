@@ -1,7 +1,9 @@
 {
   "name": "Edificios",
   "short_name": "Edificios",
+  "id": "./",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#d66016",
   "theme_color": "#bf4b09",
