@@ -1,6 +1,6 @@
 const APP_PATH = new URL(self.registration.scope).pathname;
 const CACHE_PREFIX = `edificios:${encodeURIComponent(APP_PATH)}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v26-recuperacion`;
+const CACHE_NAME = `${CACHE_PREFIX}v27-ubicacion-gps`;
 const ASSETS = [
   "./",
   "./index.html",

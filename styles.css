@@ -341,6 +341,13 @@ td { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 280px; }
 }
 
 .formCard { display: grid; gap: 16px; }
+.geoField { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff6ed; }
+.geoActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.geoActions .secondary { margin: 0; }
+.geoField p { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
+.geoField a, .tableLocationLink { color: #07599c; font-weight: 750; }
+.tableLocationLink { display: block; margin-top: 8px; }
+@media (max-width: 420px) { .geoActions { grid-template-columns: 1fr; } }
 
 .voiceBlock {
   display: grid;

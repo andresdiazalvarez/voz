@@ -58,6 +58,9 @@ function bindStatusButton(button, readValue, writeValue) {
 
 let records = [];
 let currentPhotos = ["", ""];
+let currentLocation = null;
+let locationRequestId = 0;
+let locationPending = false;
 let clients = [];
 let activeClientId = null;
 let importing = false;
@@ -82,6 +85,62 @@ function normalizeDefects(defects) {
   });
 }
 
+function normalizeLocation(value) {
+  if (!value || !safeText(value.latitude).trim() || !safeText(value.longitude).trim()) return null;
+  const latitude = Number(safeText(value.latitude).replace(",", "."));
+  const longitude = Number(safeText(value.longitude).replace(",", "."));
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  const accuracy = typeof value.accuracy === "number" && Number.isFinite(value.accuracy) && value.accuracy >= 0 ? value.accuracy : null;
+  return { latitude, longitude, accuracy };
+}
+
+function locationMapUrl(location) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
+}
+
+function renderLocation() {
+  const link = $("locationMapLink");
+  link.classList.toggle("hidden", !currentLocation);
+  $("removeLocationBtn").disabled = !currentLocation || locationPending;
+  $("captureLocationBtn").disabled = locationPending;
+  $("captureLocationBtn").textContent = locationPending ? "Buscando ubicación…" : currentLocation ? "Actualizar ubicación" : "Añadir ubicación";
+  if (currentLocation) {
+    link.href = locationMapUrl(currentLocation);
+    const accuracy = currentLocation.accuracy === null ? "" : ` · Precisión aproximada: ${Math.round(currentLocation.accuracy)} m`;
+    $("locationStatus").textContent = `${currentLocation.latitude.toFixed(6)}, ${currentLocation.longitude.toFixed(6)}${accuracy}`;
+  } else {
+    link.removeAttribute("href");
+    $("locationStatus").textContent = "Sin ubicación.";
+  }
+}
+
+function captureLocation() {
+  if (locationPending) return;
+  if (!navigator.geolocation) { $("locationStatus").textContent = "Este navegador no permite obtener la ubicación."; return; }
+  if (!window.isSecureContext) { $("locationStatus").textContent = "Abre la app mediante su enlace HTTPS para añadir una ubicación."; return; }
+  const requestId = ++locationRequestId;
+  locationPending = true;
+  renderLocation();
+  $("locationStatus").textContent = "Buscando ubicación…";
+  const failed = (error) => {
+    if (requestId !== locationRequestId) return;
+    locationPending = false;
+    renderLocation();
+    const messages = { 1: "Permiso de ubicación denegado. Puedes habilitarlo en los permisos del navegador.", 2: "No se puede obtener la ubicación en este momento.", 3: "La búsqueda ha tardado demasiado. Vuelve a intentarlo." };
+    $("locationStatus").textContent = messages[error.code] || "No se ha podido obtener la ubicación.";
+  };
+  try {
+    navigator.geolocation.getCurrentPosition((position) => {
+      if (requestId !== locationRequestId) return;
+      locationPending = false;
+      const location = normalizeLocation(position.coords);
+      if (!location) { failed({ code: 2 }); return; }
+      currentLocation = location;
+      renderLocation();
+    }, failed, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  } catch (error) { failed(error); }
+}
+
 function cleanRecord(record = {}) {
   return {
     id: record.id || createId(),
@@ -91,6 +150,7 @@ function cleanRecord(record = {}) {
     edificio: safeText(record.edificio ?? record.edificioCodigo),
     cantidad: safeText(record.cantidad),
     ubicacion: safeText(record.ubicacion),
+    location: normalizeLocation(record.location),
     modelo: safeText(record.modelo),
     numeroSerie: safeText(record.numeroSerie),
     fechaFabricacion: safeText(record.fechaFabricacion),
@@ -158,6 +218,7 @@ function importedValue(rowValues, headerMap, keys, fallbackCol) {
 
 function rowToImportedRecord(rowValues, index, headerMap = {}) {
   return cleanRecord({
+    location: { latitude: importedValue(rowValues, headerMap, ["latitud", "latitude"]), longitude: importedValue(rowValues, headerMap, ["longitud", "longitude"]) },
     ...Object.fromEntries(rowDetailFields.filter((key, index) => headerMap[`datos${index + 1}`]).map((key) => [key, importedValue(rowValues, headerMap, [key === "data1" ? "datos1" : "datos2"])])),
     id: `import-${Date.now()}-${index}-${Math.random().toString(16).slice(2)}`,
     cliente: importedValue(rowValues, headerMap, ["cliente"], 1),
@@ -305,6 +366,7 @@ async function saveRecords() {
 
 async function saveClientData() {
   if (importing) return;
+  if (locationPending) { $("saveClientStatus").textContent = "Esperando a que termine la búsqueda de ubicación."; return; }
   const client = clients.find((item) => item.id === activeClientId);
   if (!client) return;
   const buttons = [$("saveClientBtn"), $("saveHomeDataBtn")];
@@ -441,6 +503,7 @@ function updateStats() {
 
 function showView(name) {
   if (importing && name === "clients") return;
+  if (name !== "form") { locationRequestId += 1; locationPending = false; }
   $("clientSaveBar").classList.toggle("hidden", name === "clients" || !activeClientId);
   $("clientsView").classList.toggle("hidden", name !== "clients");
   $("homeView").classList.toggle("hidden", name !== "home");
@@ -481,6 +544,17 @@ function renderTable() {
     for (const field of fields) {
       const cell = document.createElement("td");
       cell.textContent = safeText(record[field]) || "-";
+      if (field === "ubicacion" && record.location) {
+        const link = document.createElement("a");
+        link.className = "tableLocationLink";
+        link.textContent = "Abrir en el mapa";
+        link.href = locationMapUrl(record.location);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.onclick = (event) => event.stopPropagation();
+        link.ondblclick = (event) => event.stopPropagation();
+        cell.append(link);
+      }
       if (["edificio", "ubicacion"].includes(field)) {
         cell.dataset.fieldEdit = field;
         cell.style.backgroundColor = record.cellColors?.[field] || "";
@@ -891,7 +965,11 @@ function resizePhoto(file) {
 }
 
 function openForm(id = null) {
+  locationRequestId += 1;
+  locationPending = false;
   const record = id ? records.find((item) => item.id === id) : null;
+  currentLocation = normalizeLocation(record?.location);
+  renderLocation();
   $("recordId").value = record?.id || "";
 
   $("formTitle").textContent = record ? "Ver y corregir registro" : "Meter dato nuevo";
@@ -915,12 +993,14 @@ function collectForm() {
   record.visto = $("visto").checked;
   for (const key of statusFields) record[key] = statusValue($(key).dataset.status);
   record.photos = [...currentPhotos];
+  record.location = normalizeLocation(currentLocation);
   record.cellColors = existingRecord?.cellColors || {};
   return cleanRecord(record);
 }
 
 async function saveForm(event, stay = false) {
   event.preventDefault();
+  if (locationPending) { alert("Espera a que termine la búsqueda de ubicación antes de guardar."); return; }
   const record = collectForm();
   const isNewRecord = !$("recordId").value;
   const index = records.findIndex((item) => item.id === record.id);
@@ -986,7 +1066,7 @@ async function importExcelFile(file) {
     const record = rowToImportedRecord(row.values, rowNumber, headerMap);
     const name = record.cliente.trim();
     if (name) lastName = name;
-    const hasRecord = [...fields, ...rowDetailFields].some((key) => safeText(record[key]).trim()) || statusFields.some((key) => record[key]);
+    const hasRecord = [...fields, ...rowDetailFields].some((key) => safeText(record[key]).trim()) || statusFields.some((key) => record[key]) || Boolean(record.location);
     if (!hasRecord && !name) return;
     const clientName = name || lastName || safeText(file.name).replace(/\.[^.]+$/, "") || "Cliente importado";
     const groupKey = normalizeKeyPart(clientName);
@@ -1037,10 +1117,10 @@ async function downloadExcel() {
   workbook.creator = "Edificios";
   const sheet = workbook.addWorksheet("Edificios");
   const client = clients.find((item) => item.id === activeClientId);
-  const columns = [["cliente", "Cliente"], ["data1", "Datos 1"], ["data2", "Datos 2"], ["edificio", "Edificio"], ["visto", "Visto"], ["ubicacion", "Ubicación"], ["fechaFabricacion", "Información"], ["cantidad", "Defectos"], ["numeroSerie", "Recordar"], ["observaciones", "Observaciones"], ...statusFields.map((key) => [key, key.toUpperCase()]), ["foto1", "Foto 1"], ["foto2", "Foto 2"]];
+  const columns = [["cliente", "Cliente"], ["data1", "Datos 1"], ["data2", "Datos 2"], ["edificio", "Edificio"], ["visto", "Visto"], ["ubicacion", "Ubicación"], ["fechaFabricacion", "Información"], ["cantidad", "Defectos"], ["numeroSerie", "Recordar"], ["observaciones", "Observaciones"], ...statusFields.map((key) => [key, key.toUpperCase()]), ["latitude", "Latitud"], ["longitude", "Longitud"], ["map", "Mapa"], ["foto1", "Foto 1"], ["foto2", "Foto 2"]];
   sheet.columns = columns.map(([key, header]) => ({ key, header, width: key === "visto" || statusFields.includes(key) ? 12 : 40 }));
   for (const record of records) {
-    const row = sheet.addRow({ ...Object.fromEntries(fields.map((key) => [key, safeText(record[key])])), ...Object.fromEntries(statusFields.map((key) => [key, statusLabel(record[key])])), visto: record.visto ? "Sí" : "No", cliente: client?.name || "", data1: record.data1 ?? client?.data1 ?? "", data2: record.data2 ?? client?.data2 ?? "" });
+    const row = sheet.addRow({ ...Object.fromEntries(fields.map((key) => [key, safeText(record[key])])), ...Object.fromEntries(statusFields.map((key) => [key, statusLabel(record[key])])), visto: record.visto ? "Sí" : "No", cliente: client?.name || "", data1: record.data1 ?? client?.data1 ?? "", data2: record.data2 ?? client?.data2 ?? "", latitude: record.location?.latitude ?? "", longitude: record.location?.longitude ?? "", map: record.location ? { text: "Abrir en el mapa", hyperlink: locationMapUrl(record.location) } : "" });
     for (let index = 0; index < 2; index += 1) {
       const photo = record.photos?.[index];
       if (!photo) continue;
@@ -1053,7 +1133,7 @@ async function downloadExcel() {
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCC99" } };
   sheet.eachRow((row) => { row.alignment = { vertical: "top", wrapText: true }; });
   sheet.views = [{ state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = "A1:R1";
+  sheet.autoFilter = "A1:U1";
   const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -1064,6 +1144,8 @@ async function downloadExcel() {
 }
 
 function bindEvents() {
+  $("captureLocationBtn").addEventListener("click", captureLocation);
+  $("removeLocationBtn").addEventListener("click", () => { locationRequestId += 1; locationPending = false; currentLocation = null; renderLocation(); });
   $("saveClientBtn").addEventListener("click", saveClientData);
   $("saveHomeDataBtn").addEventListener("click", saveClientData);
   $("newClientForm").addEventListener("submit", createClient);

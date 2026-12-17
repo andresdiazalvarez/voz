@@ -127,6 +127,15 @@
 
           <label>Edificio<input id="edificio" /></label>
           <label>Ubicación<textarea id="ubicacion" rows="2"></textarea></label>
+          <div class="geoField">
+            <strong>Ubicación en el mapa</strong>
+            <div class="geoActions">
+              <button id="captureLocationBtn" class="secondary" type="button">Añadir ubicación</button>
+              <button id="removeLocationBtn" class="secondary" type="button" disabled>Quitar ubicación</button>
+            </div>
+            <p id="locationStatus" role="status">Sin ubicación.</p>
+            <a id="locationMapLink" class="hidden" target="_blank" rel="noopener noreferrer">Abrir en el mapa</a>
+          </div>
           <label>Defectos<textarea id="cantidad" rows="3"></textarea></label>
           <label>Información<textarea id="fechaFabricacion" rows="3"></textarea></label>
           <label>Recordar<textarea id="numeroSerie" rows="3"></textarea></label>
