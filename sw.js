@@ -1,14 +1,21 @@
 const APP_PATH = new URL(self.registration.scope).pathname;
 const CACHE_PREFIX = `edificios:${encodeURIComponent(APP_PATH)}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v27-ubicacion-gps`;
+const CACHE_NAME = `${CACHE_PREFIX}v28-edificios-online`;
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./app-mode.js",
+  "./supabase-config.js",
+  "./sync-core.js",
+  "./cloud.js",
+  "./cloud-ui.js",
   "./seed-data.js",
   "./manifest.webmanifest",
   "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
   "./exceljs.min.js"
 ];
 

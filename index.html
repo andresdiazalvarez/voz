@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#bf4b09" />
+    <meta name="theme-color" content="#56231f" />
     <title>Edificios</title>
-    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" /><link rel="apple-touch-icon" href="icon-192.png" /><link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
+  <body data-mode="mobile">
     <header class="topbar">
       <div class="brand">
         <img src="icon.svg" alt="" />
@@ -17,6 +17,24 @@
     </header>
 
     <main>
+      <section id="cloudAccount" class="accountPanel hidden">
+        <h2>Cuenta Online</h2>
+        <p id="cloudUser"></p>
+        <details id="cloudSettings"><summary>Conexión Supabase</summary>
+          <form id="cloudSettingsForm">
+            <label>URL del proyecto<input id="cloudUrl" type="url" placeholder="https://tu-proyecto.supabase.co" required /></label>
+            <label>Clave pública<input id="cloudKey" type="text" placeholder="sb_publishable_…" required autocomplete="off" /></label>
+            <button type="submit" class="secondary">Guardar conexión</button>
+          </form>
+        </details>
+        <form id="cloudLoginForm">
+          <label>Correo<input id="cloudEmail" type="email" autocomplete="username" required /></label>
+          <label>Contraseña<input id="cloudPassword" type="password" autocomplete="current-password" required /></label>
+          <button id="cloudLoginBtn" type="submit" class="primary">Iniciar sesión</button>
+        </form>
+        <div class="listActions"><button id="cloudReloadBtn" type="button" class="secondary">Actualizar proyectos</button><button id="cloudLogoutBtn" type="button" class="secondary hidden">Cerrar sesión</button></div>
+        <p id="cloudStatus" role="status"></p>
+      </section>
       <div id="clientSaveBar" class="clientSaveBar hidden">
         <strong id="activeClientLabel"></strong>
         <button id="saveClientBtn" class="primary" type="button">Guardar datos</button>
@@ -24,6 +42,10 @@
       </div>
       <section id="clientsView">
         <h1>Clientes</h1>
+        <div id="mobileTransferActions" class="transferActions">
+          <button id="sendOnlineBtn" class="secondary" type="button">Enviar a Edificios Online</button>
+          <button id="bringOnlineBtn" class="secondary" type="button">Traer de Edificios Online</button>
+        </div>
         <p id="storageStatus" class="clientsImportStatus" role="status"></p>
         <button id="importClientsBtn" class="secondary" disabled>Importar Excel</button>
         <p id="clientsImportStatus" class="clientsImportStatus" role="status"></p>
@@ -58,6 +80,7 @@
           <p id="saveHomeDataStatus" class="importStatus" role="status"></p>
           <button id="newRecordBtn" class="secondary">Meter dato nuevo</button>
           <button id="downloadExcelBtn" class="secondary">Descargar Excel</button>
+          <button id="printReportBtn" class="secondary" type="button">Informe</button>
         </div>
       </section>
 
@@ -134,7 +157,7 @@
               <button id="removeLocationBtn" class="secondary" type="button" disabled>Quitar ubicación</button>
             </div>
             <p id="locationStatus" role="status">Sin ubicación.</p>
-            <a id="locationMapLink" class="hidden" target="_blank" rel="noopener noreferrer">Abrir en el mapa</a>
+            <a id="locationMapLink" class="hidden" target="_blank" rel="noopener noreferrer">Ver ubicación</a>
           </div>
           <label>Defectos<textarea id="cantidad" rows="3"></textarea></label>
           <label>Información<textarea id="fechaFabricacion" rows="3"></textarea></label>
@@ -176,6 +199,7 @@
             </div>
           </div>
 
+          <div id="extraPhotosGallery" class="extraPhotosGallery"></div>
           <div class="actions">
             <button type="button" id="viewTableFromFormBtn" class="secondary">▦ Ver registros en tabla</button>
             <button type="submit" class="primary">Guardar</button>
@@ -184,9 +208,26 @@
         </form>
       </section>
     </main>
+    <dialog id="transferDialog" class="transferDialog">
+      <h2 id="transferTitle"></h2>
+      <label>Proyecto Online<select id="transferProject"></select></label>
+      <label id="transferNewLine">Nombre del proyecto nuevo<input id="transferNewName" maxlength="150" /></label>
+      <label>Listado del móvil<select id="transferLocal"></select></label>
+      <fieldset id="transferModeLine"><legend>Al traer las fichas</legend>
+        <label class="radioLine"><input type="radio" name="transferMode" value="fill" checked />Rellenar solo campos vacíos</label>
+        <label class="radioLine"><input type="radio" name="transferMode" value="corrections" />Aplicar correcciones del ordenador</label>
+      </fieldset>
+      <div id="transferPreview" aria-live="polite"></div>
+      <div class="dialogActions"><button id="transferCancel" class="secondary" type="button">Cancelar</button><button id="transferRun" class="primary" type="button">Revisar transferencia</button></div>
+    </dialog>
 
+    <script src="app-mode.js"></script>
+    <script src="supabase-config.js"></script>
     <script src="exceljs.min.js"></script>
     <script src="seed-data.js"></script>
+    <script src="sync-core.js"></script>
+    <script src="cloud.js"></script>
+    <script src="cloud-ui.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
-const DB_NAME = "correctivos-db-v1";
+const ONLINE_MODE = window.EDIFICIOS_MODE === "online";
+const DB_NAME = ONLINE_MODE ? "edificios-online-cache-v1" : "correctivos-db-v1";
 const DB_VERSION = 1;
 const STORE_NAME = "state";
 const LAST_NUMBER_KEY = "correctivos-last-number-used";
@@ -58,6 +59,7 @@ function bindStatusButton(button, readValue, writeValue) {
 
 let records = [];
 let currentPhotos = ["", ""];
+let currentExtraPhotos = [];
 let currentLocation = null;
 let locationRequestId = 0;
 let locationPending = false;
@@ -66,7 +68,7 @@ let activeClientId = null;
 let importing = false;
 let storageQueue = Promise.resolve();
 const CLIENTS_KEY = "clients-v1";
-const BACKUP_KEY = `edificios-clients-backup-v1:${new URL(".", window.location.href).pathname}`;
+const BACKUP_KEY = `${ONLINE_MODE ? "edificios-online-backup-v1" : "edificios-clients-backup-v1"}:${new URL(".", window.location.href).pathname}`;
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,7 +77,7 @@ function safeText(value) {
 }
 
 function createId() {
-  return `rec-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return crypto.randomUUID();
 }
 
 function normalizeDefects(defects) {
@@ -143,6 +145,7 @@ function captureLocation() {
 
 function cleanRecord(record = {}) {
   return {
+    ...record,
     id: record.id || createId(),
     ...Object.fromEntries(statusFields.map((key) => [key, statusValue(record[key])])),
     cliente: safeText(record.cliente),
@@ -159,6 +162,8 @@ function cleanRecord(record = {}) {
     senal: safeText(record.senal),
     defectos: normalizeDefects(record.defectos),
     photos: Array.isArray(record.photos) ? [safeText(record.photos[0]), safeText(record.photos[1])] : ["", ""],
+    extraPhotos: Array.isArray(record.extraPhotos) ? record.extraPhotos.filter((photo) => typeof photo === "string" && photo) : [],
+    reports: Array.isArray(record.reports) ? record.reports : [],
     visto: Boolean(record.visto),
     cellColors: {
       edificio: safeText(record.cellColors?.edificio),
@@ -220,7 +225,7 @@ function rowToImportedRecord(rowValues, index, headerMap = {}) {
   return cleanRecord({
     location: { latitude: importedValue(rowValues, headerMap, ["latitud", "latitude"]), longitude: importedValue(rowValues, headerMap, ["longitud", "longitude"]) },
     ...Object.fromEntries(rowDetailFields.filter((key, index) => headerMap[`datos${index + 1}`]).map((key) => [key, importedValue(rowValues, headerMap, [key === "data1" ? "datos1" : "datos2"])])),
-    id: `import-${Date.now()}-${index}-${Math.random().toString(16).slice(2)}`,
+    id: importedValue(rowValues, headerMap, ["idficha", "recordid"]) || createId(),
     cliente: importedValue(rowValues, headerMap, ["cliente"], 1),
     edificio: importedValue(rowValues, headerMap, ["edificio"], 2),
     cantidad: importedValue(rowValues, headerMap, ["defectos", "numerosyco", "numero", "num"], 3),
@@ -295,6 +300,10 @@ async function writeDatabase(value, key) {
 }
 
 function writeState(value, key = CLIENTS_KEY) {
+  if (ONLINE_MODE) {
+    showStorageStatus("Guardando proyecto Online…");
+    return EdificiosCloud.saveAll(value).then(() => showStorageStatus("Proyecto guardado en Edificios Online.")).catch((error) => { showStorageStatus(error.message); throw error; });
+  }
   // Snapshot and serialize writes so older asynchronous saves cannot win a race.
   const serialized = JSON.stringify(value);
   const snapshot = JSON.parse(serialized);
@@ -328,6 +337,7 @@ function writeState(value, key = CLIENTS_KEY) {
 }
 
 async function loadRecords() {
+  if (ONLINE_MODE) { clients = await EdificiosCloudUI.initialLoad(); clients = clients.map((client) => ({ ...client, records: client.records.map(cleanRecord) })); return; }
   let savedClients;
   try { savedClients = await readState(CLIENTS_KEY); }
   catch (error) { if (!readLocalBackup()) throw error; }
@@ -378,8 +388,8 @@ async function saveClientData() {
     else await saveRecords();
     const message = `Datos guardados: ${client.name}, ${client.records.length} registros.`;
     for (const status of statuses) status.textContent = message;
-  } catch {
-    for (const status of statuses) status.textContent = "No se han guardado los datos. Vuelve a intentarlo o descarga el Excel antes de salir.";
+  } catch (error) {
+    for (const status of statuses) status.textContent = `No se han guardado los datos. ${error.message || "Vuelve a intentarlo o descarga el Excel antes de salir."}`;
   } finally {
     for (const button of buttons) { button.disabled = false; button.textContent = button.id === "saveHomeDataBtn" ? "Guardar datos del cliente" : "Guardar datos"; }
   }
@@ -419,7 +429,7 @@ function renderClients() {
     count.textContent = `${client.records.length} registros`;
     form.append(count);
     const inputs = {};
-    for (const [key, title] of [["name", "Nombre del cliente"], ["data1", "Datos 1"], ["data2", "Datos 2"]]) {
+    for (const [key, title] of [["name", ONLINE_MODE ? "Nombre del proyecto" : "Nombre del cliente"], ["data1", "Datos 1"], ["data2", "Datos 2"]]) {
       const label = document.createElement("label");
       label.textContent = title;
       const input = document.createElement(key === "name" ? "input" : "textarea");
@@ -432,13 +442,13 @@ function renderClients() {
     const save = document.createElement("button");
     save.type = "submit";
     save.className = "secondary";
-    save.textContent = "Guardar datos del cliente";
+    save.textContent = ONLINE_MODE ? "Guardar proyecto" : "Guardar datos del cliente";
     form.append(save);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "danger";
-    remove.textContent = "Eliminar cliente";
-    remove.setAttribute("aria-label", `Eliminar cliente ${client.name}`);
+    remove.textContent = ONLINE_MODE ? "Eliminar proyecto" : "Eliminar cliente";
+    remove.setAttribute("aria-label", `Eliminar ${ONLINE_MODE ? "proyecto" : "cliente"} ${client.name}`);
     remove.onclick = async () => {
       if (importing) return;
       if (!confirm(`¿Eliminar el cliente "${client.name}" y sus ${client.records.length} registros? Esta acción no se puede deshacer.`)) return;
@@ -466,8 +476,8 @@ function renderClients() {
       const previous = { name: client.name, data1: client.data1, data2: client.data2 };
       save.disabled = true;
       Object.assign(client, { name, data1: inputs.data1.value.trim(), data2: inputs.data2.value.trim() });
-      try { await writeState(clients); open.textContent = name; remove.setAttribute("aria-label", `Eliminar cliente ${name}`); save.textContent = "Datos guardados"; }
-      catch { Object.assign(client, previous); alert("No se han podido guardar los datos del cliente."); }
+      try { await writeState(clients); open.textContent = name; remove.setAttribute("aria-label", `Eliminar ${ONLINE_MODE ? "proyecto" : "cliente"} ${name}`); save.textContent = "Datos guardados"; }
+      catch (error) { Object.assign(client, previous); alert(error.message || "No se han podido guardar los datos del cliente."); }
       finally { save.disabled = false; }
     };
     list.append(form);
@@ -503,6 +513,8 @@ function updateStats() {
 
 function showView(name) {
   if (importing && name === "clients") return;
+  if (name !== "clients") $("cloudAccount").classList.add("hidden");
+  else if (ONLINE_MODE) $("cloudAccount").classList.remove("hidden");
   if (name !== "form") { locationRequestId += 1; locationPending = false; }
   $("clientSaveBar").classList.toggle("hidden", name === "clients" || !activeClientId);
   $("clientsView").classList.toggle("hidden", name !== "clients");
@@ -547,7 +559,7 @@ function renderTable() {
       if (field === "ubicacion" && record.location) {
         const link = document.createElement("a");
         link.className = "tableLocationLink";
-        link.textContent = "Abrir en el mapa";
+        link.textContent = "Ver ubicación";
         link.href = locationMapUrl(record.location);
         link.target = "_blank";
         link.rel = "noopener noreferrer";
@@ -617,6 +629,10 @@ function renderTable() {
         cell.textContent = "-";
       }
       row.append(cell);
+    }
+    if (record.extraPhotos?.length) {
+      const photoCell = row.children[row.children.length - 1];
+      const extra = document.createElement("span"); extra.className = "photoCount"; extra.textContent = `+${record.extraPhotos.length} fotos`; photoCell.append(extra);
     }
     const action = document.createElement("td");
     const button = document.createElement("button");
@@ -717,6 +733,56 @@ function setPhotoPreview(index, dataUrl) {
   img.classList.toggle("hidden", !photo);
   text.classList.toggle("hidden", Boolean(photo));
   $(`deletePhoto${index + 1}`).disabled = !photo;
+}
+
+function renderExtraPhotos() {
+  const gallery = $("extraPhotosGallery");
+  gallery.replaceChildren();
+  currentExtraPhotos.forEach((photo, index) => {
+    const item = document.createElement("div");
+    const image = document.createElement("img"); image.src = photo; image.alt = `Foto conservada ${index + 3}`;
+    const button = document.createElement("button"); button.type = "button"; button.className = "photoDelete"; button.textContent = "Eliminar foto";
+    button.onclick = () => { if (confirm("¿Eliminar esta foto de la ficha local?")) { currentExtraPhotos.splice(index, 1); renderExtraPhotos(); } };
+    item.append(image, button); gallery.append(item);
+  });
+}
+
+function printReport() {
+  const client = clients.find((item) => item.id === activeClientId);
+  if (!client) return;
+  const report = window.open("", "_blank");
+  if (!report) return alert("Permite abrir la ventana del informe en el navegador.");
+  const doc = report.document;
+  doc.title = `Informe - ${client.name}`;
+  const style = doc.createElement("style");
+  style.textContent = "body{font:14px Arial,sans-serif;color:#222;margin:28px}h1{font-size:24px}article{break-inside:avoid;border-top:1px solid #999;padding-top:16px;margin-top:24px}dl{display:grid;grid-template-columns:130px 1fr;gap:8px}dt{font-weight:bold}dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.photos{display:flex;flex-wrap:wrap;gap:12px}.photos img{width:200px;height:160px;object-fit:contain}@media print{button{display:none}}";
+  doc.head.append(style);
+  const title = doc.createElement("h1"); title.textContent = `Edificios · ${client.name}`; doc.body.append(title);
+  const details = doc.createElement("p"); details.textContent = [client.data1, client.data2, new Date().toLocaleDateString("es-ES")].filter(Boolean).join(" · "); doc.body.append(details);
+  const print = doc.createElement("button"); print.textContent = "Imprimir / Guardar PDF"; print.onclick = () => report.print(); doc.body.append(print);
+  const names = { edificio: "Edificio", ubicacion: "Ubicación", cantidad: "Defectos", numeroSerie: "Recordar", fechaFabricacion: "Información", observaciones: "Observaciones", data1: "Datos 1", data2: "Datos 2" };
+  for (const record of records) {
+    const article = doc.createElement("article");
+    const heading = doc.createElement("h2"); heading.textContent = record.edificio || "Ficha"; article.append(heading);
+    const list = doc.createElement("dl");
+    const values = { ...Object.fromEntries([...fields, ...rowDetailFields].map((key) => [names[key], record[key] ?? client[key] ?? ""])), Visto: record.visto ? "Sí" : "No", ...Object.fromEntries(statusFields.map((key) => [key.toUpperCase(), statusLabel(record[key])])), "ID ficha": record.id };
+    if (record.location) values["Ubicación GPS"] = `${record.location.latitude}, ${record.location.longitude}`;
+    if (record.defectos?.length) values["Defectos seleccionados"] = record.defectos.join(" / ");
+    if (record.reports?.length) values.Informes = record.reports.map((item) => typeof item === "string" ? item : JSON.stringify(item)).join("\n");
+    for (const [label, value] of Object.entries(values)) { const dt = doc.createElement("dt"); dt.textContent = label; const dd = doc.createElement("dd"); dd.textContent = safeText(value); list.append(dt, dd); }
+    article.append(list);
+    const photos = doc.createElement("div"); photos.className = "photos";
+    EdificiosSync.photos(record).forEach((photo) => { const image = doc.createElement("img"); image.src = photo; image.alt = "Foto de la ficha"; photos.append(image); });
+    article.append(photos); doc.body.append(article);
+  }
+}
+
+function excelImageData(media) {
+  if (media.base64) return media.base64.startsWith("data:") ? media.base64 : `data:image/${media.extension || "jpeg"};base64,${media.base64}`;
+  const bytes = new Uint8Array(media.buffer);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return `data:image/${media.extension === "jpg" ? "jpeg" : media.extension || "jpeg"};base64,${btoa(binary)}`;
 }
 
 function updateLastNumberUsed(currentId = "") {
@@ -982,6 +1048,8 @@ function openForm(id = null) {
   for (const key of statusFields) setStatusButton($(key), record?.[key], key.toUpperCase());
   setPhotoPreview(0, record?.photos?.[0] || "");
   setPhotoPreview(1, record?.photos?.[1] || "");
+  currentExtraPhotos = [...(record?.extraPhotos || [])];
+  renderExtraPhotos();
   showView("form");
 }
 
@@ -993,6 +1061,7 @@ function collectForm() {
   record.visto = $("visto").checked;
   for (const key of statusFields) record[key] = statusValue($(key).dataset.status);
   record.photos = [...currentPhotos];
+  record.extraPhotos = [...currentExtraPhotos];
   record.location = normalizeLocation(currentLocation);
   record.cellColors = existingRecord?.cellColors || {};
   return cleanRecord(record);
@@ -1047,6 +1116,16 @@ async function importExcelFile(file) {
   const sheet = workbook.worksheets[0];
   if (!sheet) throw new Error("El Excel no contiene hojas.");
   const headerMap = buildHeaderMap(sheet.getRow(1).values);
+  const imagesByRow = new Map();
+  for (const image of sheet.getImages()) {
+    const row = image.range.tl.nativeRow + 1;
+    const column = image.range.tl.nativeCol + 1;
+    const photoNumber = Object.entries(headerMap).find(([key, col]) => /^foto\d+$/.test(key) && col === column)?.[0];
+    if (!photoNumber) continue;
+    const photos = imagesByRow.get(row) || [];
+    photos[Number(photoNumber.slice(4)) - 1] = excelImageData(workbook.getImage(image.imageId));
+    imagesByRow.set(row, photos);
+  }
   if (!["cliente", "edificio", "ubicacion", "defectos", "numerosyco", "informacion", "recordar"].some((key) => headerMap[key])) {
     throw new Error("No se encuentran las cabeceras del listado.");
   }
@@ -1064,9 +1143,14 @@ async function importExcelFile(file) {
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const record = rowToImportedRecord(row.values, rowNumber, headerMap);
+    const importedPhotos = imagesByRow.get(rowNumber) || [];
+    record.photos = [importedPhotos[0] || "", importedPhotos[1] || ""];
+    record.extraPhotos = importedPhotos.slice(2).filter(Boolean);
+    const reportText = importedValue(row.values, headerMap, ["informesjson"]);
+    if (reportText) { try { const reports = JSON.parse(reportText); if (Array.isArray(reports)) record.reports = reports; } catch {} }
     const name = record.cliente.trim();
     if (name) lastName = name;
-    const hasRecord = [...fields, ...rowDetailFields].some((key) => safeText(record[key]).trim()) || statusFields.some((key) => record[key]) || Boolean(record.location);
+    const hasRecord = [...fields, ...rowDetailFields].some((key) => safeText(record[key]).trim()) || statusFields.some((key) => record[key]) || Boolean(record.location) || importedPhotos.some(Boolean);
     if (!hasRecord && !name) return;
     const clientName = name || lastName || safeText(file.name).replace(/\.[^.]+$/, "") || "Cliente importado";
     const groupKey = normalizeKeyPart(clientName);
@@ -1118,13 +1202,20 @@ async function downloadExcel() {
   const sheet = workbook.addWorksheet("Edificios");
   const client = clients.find((item) => item.id === activeClientId);
   const columns = [["cliente", "Cliente"], ["data1", "Datos 1"], ["data2", "Datos 2"], ["edificio", "Edificio"], ["visto", "Visto"], ["ubicacion", "Ubicación"], ["fechaFabricacion", "Información"], ["cantidad", "Defectos"], ["numeroSerie", "Recordar"], ["observaciones", "Observaciones"], ...statusFields.map((key) => [key, key.toUpperCase()]), ["latitude", "Latitud"], ["longitude", "Longitud"], ["map", "Mapa"], ["foto1", "Foto 1"], ["foto2", "Foto 2"]];
+  const extraCount = Math.max(0, ...records.map((record) => record.extraPhotos?.length || 0));
+  for (let index = 0; index < extraCount; index++) columns.push([`foto${index + 3}`, `Foto ${index + 3}`]);
+  columns.push(["recordId", "ID ficha"], ["reportsJson", "Informes JSON"]);
   sheet.columns = columns.map(([key, header]) => ({ key, header, width: key === "visto" || statusFields.includes(key) ? 12 : 40 }));
   for (const record of records) {
-    const row = sheet.addRow({ ...Object.fromEntries(fields.map((key) => [key, safeText(record[key])])), ...Object.fromEntries(statusFields.map((key) => [key, statusLabel(record[key])])), visto: record.visto ? "Sí" : "No", cliente: client?.name || "", data1: record.data1 ?? client?.data1 ?? "", data2: record.data2 ?? client?.data2 ?? "", latitude: record.location?.latitude ?? "", longitude: record.location?.longitude ?? "", map: record.location ? { text: "Abrir en el mapa", hyperlink: locationMapUrl(record.location) } : "" });
-    for (let index = 0; index < 2; index += 1) {
-      const photo = record.photos?.[index];
+    const row = sheet.addRow({ ...Object.fromEntries(fields.map((key) => [key, safeText(record[key])])), ...Object.fromEntries(statusFields.map((key) => [key, statusLabel(record[key])])), visto: record.visto ? "Sí" : "No", cliente: client?.name || "", data1: record.data1 ?? client?.data1 ?? "", data2: record.data2 ?? client?.data2 ?? "", latitude: record.location?.latitude ?? "", longitude: record.location?.longitude ?? "", map: record.location ? { text: "Ver ubicación", hyperlink: locationMapUrl(record.location) } : "" });
+    row.getCell("recordId").value = record.id;
+    row.getCell("reportsJson").value = JSON.stringify(record.reports || []);
+    const gallery = [...(record.photos || ["", ""]), ...(record.extraPhotos || [])];
+    for (let index = 0; index < gallery.length; index += 1) {
+      const photo = gallery[index];
       if (!photo) continue;
-      const imageId = workbook.addImage({ base64: photo, extension: "jpeg" });
+      const extension = photo.startsWith("data:image/png") ? "png" : "jpeg";
+      const imageId = workbook.addImage({ base64: photo, extension });
       sheet.addImage(imageId, { tl: { col: columns.findIndex(([key]) => key === `foto${index + 1}`), row: row.number - 1 }, ext: { width: 120, height: 85 }, editAs: "oneCell" });
       row.height = 92;
     }
@@ -1133,7 +1224,7 @@ async function downloadExcel() {
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCC99" } };
   sheet.eachRow((row) => { row.alignment = { vertical: "top", wrapText: true }; });
   sheet.views = [{ state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = "A1:U1";
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
   const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -1144,6 +1235,7 @@ async function downloadExcel() {
 }
 
 function bindEvents() {
+  $("printReportBtn").addEventListener("click", printReport);
   $("captureLocationBtn").addEventListener("click", captureLocation);
   $("removeLocationBtn").addEventListener("click", () => { locationRequestId += 1; locationPending = false; currentLocation = null; renderLocation(); });
   $("saveClientBtn").addEventListener("click", saveClientData);
@@ -1195,7 +1287,7 @@ function bindEvents() {
   });
   $("recordForm").addEventListener("submit", async (event) => {
     try { await saveForm(event); }
-    catch { alert("No se han guardado los cambios. Descarga el Excel antes de salir y revisa el almacenamiento del navegador."); }
+    catch (error) { alert(`No se han guardado los cambios. ${error.message || "Descarga el Excel antes de salir."}`); }
   });
   $("deleteBtn").addEventListener("click", deleteCurrent);
   [0, 1].forEach((index) => {
@@ -1223,12 +1315,14 @@ if ("serviceWorker" in navigator) {
 }
 
 async function init() {
+  document.body.dataset.mode = ONLINE_MODE ? "online" : "mobile";
   await loadRecords();
   bindEvents();
   updateStats();
   showView("clients");
-  $("importClientsBtn").disabled = false;
-  $("createClientBtn").disabled = false;
+  $("importClientsBtn").disabled = ONLINE_MODE && !EdificiosCloud.user;
+  $("createClientBtn").disabled = ONLINE_MODE && !EdificiosCloud.user;
+  EdificiosCloudUI.init();
   document.body.dataset.ready = "true";
   window.addEventListener("beforeunload", (event) => {
     if (importing || $("storageStatus")?.textContent === "Guardando datos…") { event.preventDefault(); event.returnValue = ""; }

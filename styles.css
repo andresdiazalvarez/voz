@@ -346,6 +346,7 @@ td { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 280px; }
 .geoActions .secondary { margin: 0; }
 .geoField p { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
 .geoField a, .tableLocationLink { color: #07599c; font-weight: 750; }
+.geoField #locationMapLink, .tableLocationLink { display: inline-block; font-size: 20px; font-weight: 850; color: #302006; background: #ffe84c; border: 2px solid #dcb900; border-radius: 8px; padding: 12px 16px; text-decoration: underline; line-height: 1.25; }
 .tableLocationLink { display: block; margin-top: 8px; }
 @media (max-width: 420px) { .geoActions { grid-template-columns: 1fr; } }
 
@@ -480,3 +481,43 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   outline: 3px solid #ffb264;
   outline-offset: 2px;
 }
+
+/* Each build keeps its own identity without changing stored record keys. */
+body[data-mode="mobile"] { --red:#79352d; --red-dark:#54231f; --paper:#401b19; --line:#d7b4a6; background:linear-gradient(135deg,#301211,#54251f,#783c30); }
+body[data-mode="mobile"] .topbar { background:#431b18; border-top-color:#28100f; }
+body[data-mode="mobile"] .primary, body[data-mode="mobile"] .editBtn, body[data-mode="mobile"] .clientOpen { background:#713028; }
+body[data-mode="online"] { --red:#805631; --red-dark:#5c3a21; --line:#d8bfa6; --paper:#f0e2d2; background:linear-gradient(135deg,#d9bc9c,#f4e9dc); }
+body[data-mode="online"] .topbar { background:#c9a47e; color:#2f2118; border-top-color:#987049; }
+body[data-mode="online"] main > section > h1, body[data-mode="online"] main > section > h2, body[data-mode="online"] .compactFilters > label { color:#3e2a1c; }
+body[data-mode="online"] main > section > .kicker, body[data-mode="online"] .clientsImportStatus { color:#634529; }
+body[data-mode="online"] .primary, body[data-mode="online"] .editBtn, body[data-mode="online"] .clientOpen { background:#805631; }
+.accountPanel { background:#fff; color:var(--ink); padding:22px; border-radius:8px; margin-bottom:22px; }
+.accountPanel h2 { color:var(--ink)!important; font:750 24px system-ui; line-height:1.2; }
+.accountPanel form { display:grid; gap:12px; margin:14px 0; }
+.accountPanel details { border-bottom:1px solid var(--line); padding:12px 0; }
+.accountPanel summary { cursor:pointer; font-weight:750; }
+.accountPanel p { overflow-wrap:anywhere; }
+.transferActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+.extraPhotosGallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.extraPhotosGallery > div { display:grid; gap:8px; }
+.extraPhotosGallery img { width:100%; height:150px; object-fit:contain; background:#f7f5f2; }
+.photoCount { display:block; font-size:13px; font-weight:750; margin-top:8px; }
+.transferDialog { width:min(720px,calc(100% - 24px)); max-height:90dvh; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:24px; color:var(--ink); background:#fff; }
+.transferDialog::backdrop { background:#0009; }
+.transferDialog h2 { font:750 24px system-ui; line-height:1.25; }
+.transferDialog > label, .transferDialog fieldset { margin:16px 0; }
+.transferDialog fieldset { border:1px solid var(--line); border-radius:8px; }
+.radioLine { display:flex; align-items:center; gap:10px; padding:10px 0; font-size:15px; }
+.radioLine input { width:20px; height:20px; flex:none; }
+.dialogActions { display:grid; grid-template-columns:1fr 1fr; gap:12px; background:#fff; padding:12px 0; }
+.conflictRow { border-top:1px solid var(--line); padding:16px 0; }
+.conflictRow p, #transferPreview p { overflow-wrap:anywhere; white-space:pre-wrap; }
+.operationError { color:#a51b26; font-weight:750; }
+button:disabled { opacity:.65; cursor:wait; }
+@media(max-width:600px) { .transferActions,.extraPhotosGallery { grid-template-columns:1fr; } .transferDialog { padding:18px; } .dialogActions { bottom:-18px; grid-template-columns:1fr; } }
+@media print { .topbar,.clientSaveBar,.back,.listActions,.compactFilters,.accountPanel { display:none!important; } }
+h1 { font:800 38px/1.15 system-ui,sans-serif; }
+h2 { font:750 28px/1.2 system-ui,sans-serif; }
+.kicker, th, .lastNumberBox span { letter-spacing:0; }
+.card { border-radius:8px; }
+html { scroll-padding-top:150px; }
